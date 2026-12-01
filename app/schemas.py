@@ -16,6 +16,9 @@ class ModificaArticolo(BaseModel):
 class CaricoPrelievo(BaseModel):
     quantita: int = Field(gt = 0)
 
+class RettificaQuantita(BaseModel):
+    quantita: int = Field(ge=0)
+
 class Utente(BaseModel):
     nome: str = Field(min_length = 2)
     username: str = Field(min_length=3, max_length=15)
@@ -67,7 +70,7 @@ class ArticoloOut(BaseModel):
 
 class ArticoloConMovimento(BaseModel):
     articolo: ArticoloOut
-    movimento: MovimentoOut
+    movimento: MovimentoOut | None = None
 
 class ArticoloPrelevatoOut(BaseModel):
     articolo: ArticoloOut

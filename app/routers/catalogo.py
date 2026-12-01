@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status, Query
 from fastapi.exceptions import HTTPException
-from app.schemas import Articolo, ModificaArticolo, CaricoPrelievo, MovimentoOut, ArticoloConMovimento, ArticoloOut, ArticoloPrelevatoOut, FiltriCatalogo, CatalogoOut
+from app.schemas import Articolo, ModificaArticolo, CaricoPrelievo, MovimentoOut, ArticoloConMovimento, ArticoloOut, ArticoloPrelevatoOut, FiltriCatalogo, CatalogoOut, RettificaQuantita
 from app.database import ArticoloORM, MovimentoORM, SessionDep
 from app.security import ResponsabileDep, AddettoDep
 from app.dependencies import ArticoloDep
@@ -75,8 +75,8 @@ def modifica_articolo(id_responsabile: ResponsabileDep, articolo: ArticoloDep, s
     return articolo
 
 
-@router.patch("/{id_prodotto}/carico", response_model=ArticoloConMovimento)
-def carica_quantita_articolo(id_utente: AddettoDep,articolo: ArticoloDep, session: SessionDep, richiesta: CaricoPrelievo):
+@router.post("/{id_prodotto}/carico", response_model=ArticoloConMovimento, status_code=status.HTTP_201_CREATED)
+def carica_quantita_articolo(id_utente: AddettoDep, articolo: ArticoloDep, session: SessionDep, richiesta: CaricoPrelievo):
     data_movimento = str(datetime.now().replace(microsecond=0))
     articolo.quantita += richiesta.quantita
     articolo.data_ultimo_movimento = data_movimento
@@ -85,7 +85,8 @@ def carica_quantita_articolo(id_utente: AddettoDep,articolo: ArticoloDep, sessio
     session.commit()
     return {"articolo": articolo, "movimento" : nuovo_movimento}
 
-@router.patch("/{id_prodotto}/prelievo", response_model=ArticoloPrelevatoOut)
+
+@router.post("/{id_prodotto}/prelievo", response_model=ArticoloPrelevatoOut, status_code=status.HTTP_201_CREATED)
 def preleva_merce(id_utente: AddettoDep,session: SessionDep, richiesta: CaricoPrelievo, articolo: ArticoloDep):
     data_movimento = str(datetime.now().replace(microsecond=0))
     if richiesta.quantita >= articolo.quantita:
@@ -110,3 +111,17 @@ def movimenti_articolo(id_responsabile: ResponsabileDep, articolo: ArticoloDep, 
         query_articolo = query_articolo.where(MovimentoORM.data.startswith(data))
     articolo_movimenti = session.scalars(query_articolo).all()
     return articolo_movimenti
+
+
+@router.patch("/{id_prodotto}/rettifica_quantita", response_model=ArticoloConMovimento)
+def rettifica_articolo_quantita(id_responsabile: ResponsabileDep, articolo: ArticoloDep, session: SessionDep, rettifica: RettificaQuantita):
+    data_movimento = str(datetime.now().replace(microsecond=0))
+    if rettifica.quantita == articolo.quantita:
+        return {"articolo": articolo, "movimento": None}
+    differenza_quantita = rettifica.quantita - articolo.quantita
+    articolo.quantita = rettifica.quantita
+    articolo.data_ultimo_movimento = data_movimento
+    nuovo_movimento = crea_movimento(id_responsabile, articolo.id, differenza_quantita, "rettifica", data_movimento, articolo.quantita)
+    session.add(nuovo_movimento)
+    session.commit()
+    return {"articolo": articolo, "movimento": nuovo_movimento}

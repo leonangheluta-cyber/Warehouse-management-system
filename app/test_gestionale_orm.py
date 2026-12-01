@@ -102,8 +102,8 @@ def test_delete_nuovo_articolo_e_movimenti_carico():
     nuovo = client.post("/catalogo", json=PRODOTTO_VALIDO, headers={"Authorization": "Bearer token_autorizzato"})
     assert nuovo.status_code == 201
     id_nuovo = nuovo.json()["articolo"]["id"]
-    aggiunta = client.patch(f"/catalogo/{id_nuovo}/carico", json={"quantita": 1}, headers={"Authorization": "Bearer token_autorizzato"})
-    assert aggiunta.status_code == 200
+    aggiunta = client.post(f"/catalogo/{id_nuovo}/carico", json={"quantita": 1}, headers={"Authorization": "Bearer token_autorizzato"})
+    assert aggiunta.status_code == 201
     rimozione = client.delete(f"/catalogo/{id_nuovo}", headers={"Authorization": "Bearer token_autorizzato"})
     assert rimozione.status_code == 409
     assert rimozione.json()["detail"] == "L'articolo presenta movimenti"
@@ -328,28 +328,28 @@ def test_trova_prodotti_filtro_prezzo():
         assert riga["prezzo"]<=50
 
 def test_carico_quantita_valida():
-    risposta = client.patch("/catalogo/1/carico", json={"quantita": 5}, headers={"Authorization": "Bearer token_autorizzato"})
-    assert risposta.status_code == 200
+    risposta = client.post("/catalogo/1/carico", json={"quantita": 5}, headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 201
     assert risposta.json()["movimento"]["quantita"] == 5
 
 def test_carica_quantita_id_inesistente():
-    risposta = client.patch("/catalogo/9999/carico" , json={"quantita": 5}, headers={"Authorization": "Bearer token_autorizzato"})
+    risposta = client.post("/catalogo/9999/carico" , json={"quantita": 5}, headers={"Authorization": "Bearer token_autorizzato"})
     assert risposta.status_code == 404
     assert risposta.json()["detail"] == "Articolo non trovato"
 
 def test_carica_quantita_zero():
-    risposta = client.patch("/catalogo/1/carico" , json={"quantita": 0}, headers={"Authorization": "Bearer token_autorizzato"})
+    risposta = client.post("/catalogo/1/carico" , json={"quantita": 0}, headers={"Authorization": "Bearer token_autorizzato"})
     assert risposta.status_code == 422
     assert risposta.json()["detail"][0]["loc"] == ["body", "quantita"]
     assert risposta.json()["detail"][0]["type"] == "greater_than"
 
 def test_preleva_quantita_id_inesistente():
-    risposta = client.patch("/catalogo/9999/prelievo" , json={"quantita": 5}, headers={"Authorization": "Bearer token_autorizzato"})
+    risposta = client.post("/catalogo/9999/prelievo" , json={"quantita": 5}, headers={"Authorization": "Bearer token_autorizzato"})
     assert risposta.status_code == 404
     assert risposta.json()["detail"] == "Articolo non trovato"
 
 def test_preleva_quantita_zero():
-    risposta = client.patch("/catalogo/1/prelievo" , json={"quantita": 0}, headers={"Authorization": "Bearer token_autorizzato"})
+    risposta = client.post("/catalogo/1/prelievo" , json={"quantita": 0}, headers={"Authorization": "Bearer token_autorizzato"})
     assert risposta.status_code == 422
     assert risposta.json()["detail"][0]["loc"] == ["body", "quantita"]
     assert risposta.json()["detail"][0]["type"] == "greater_than"
@@ -358,8 +358,8 @@ def test_preleva_quantita_maggiore_di_stock():
     richiesta_giacenza = client.get("/catalogo/2", headers={"Authorization": "Bearer token_autorizzato"})
     assert richiesta_giacenza.status_code == 200
     giacenza = richiesta_giacenza.json()["quantita"]
-    risposta = client.patch("/catalogo/2/prelievo" , json={"quantita": 9999}, headers={"Authorization": "Bearer token_autorizzato"})
-    assert risposta.status_code == 200
+    risposta = client.post("/catalogo/2/prelievo" , json={"quantita": 9999}, headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 201
     body = risposta.json()
     rimanenza = 9999 - giacenza
     assert body["articolo"]["quantita"] == 0
@@ -387,7 +387,7 @@ def test_movimenti_utente_inesistente():
     assert risposta.json()["detail"] == "Utente non trovato"
 
 def test_movimenti_filtro_carico():
-    risposta = client.get("/movimenti/1?tipo_movimenti=carico", headers={"Authorization": "Bearer token_autorizzato"})
+    risposta = client.get("/movimenti/1?tipo_movimento=carico", headers={"Authorization": "Bearer token_autorizzato"})
     assert risposta.status_code == 200
     dati = risposta.json()
     assert dati!= []
@@ -603,3 +603,77 @@ def test_filtri_catalogo_quantita_zero():
     risposta = client.get("/catalogo", params={"quantita_massima": 0}, headers={"Authorization": "Bearer token_autorizzato"})
     assert risposta.status_code == 200
     assert len(risposta.json()["articoli"]) == 0
+
+def test_rettifica_in_positivo():
+    risposta = client.patch("/catalogo/1/rettifica_quantita", json={"quantita": 20}, headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 200
+    body = risposta.json()
+    assert body["articolo"]["quantita"] == 20
+    assert body["movimento"]["quantita"] == 5
+    assert body["movimento"]["tipo"] == "rettifica"
+    verifica = client.get("/catalogo/1", headers={"Authorization": "Bearer token_autorizzato"})
+    assert verifica.status_code == 200
+    assert verifica.json()["quantita"] == 20
+
+def test_rettifica_in_negativo():
+    risposta = client.patch("/catalogo/1/rettifica_quantita", json={"quantita": 10}, headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 200
+    body = risposta.json()
+    assert body["articolo"]["quantita"] == 10
+    assert body["movimento"]["quantita"] == -5
+    assert body["movimento"]["tipo"] == "rettifica"
+    verifica = client.get("/catalogo/1", headers={"Authorization": "Bearer token_autorizzato"})
+    assert verifica.status_code == 200
+    assert verifica.json()["quantita"] == 10
+
+def test_rettifica_quantita_negativa():
+    risposta = client.patch("/catalogo/1/rettifica_quantita", json={"quantita": -5}, headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 422
+    assert risposta.json()["detail"][0]["loc"] == ["body", "quantita"]
+    assert risposta.json()["detail"][0]["type"] == "greater_than_equal"
+
+def test_rettifica_articolo_inesistente():
+    risposta = client.patch("/catalogo/9999/rettifica_quantita", json={"quantita": 5}, headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 404
+    assert risposta.json()["detail"] == "Articolo non trovato"
+
+def test_rettifica_utente_non_autorizzato():
+    risposta = client.patch("/catalogo/9999/rettifica_quantita", json={"quantita": 5}, headers={"Authorization": "Bearer token_non_autorizzato"})
+    assert risposta.status_code == 403
+    assert risposta.json()["detail"] == "Azione negata"
+
+def test_rettifica_a_zero():
+    risposta = client.patch("/catalogo/1/rettifica_quantita", json={"quantita": 0}, headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 200
+    body = risposta.json()
+    assert body["articolo"]["quantita"] == 0
+    assert body["movimento"]["quantita"] == -15
+    assert body["movimento"]["tipo"] == "rettifica"
+    verifica = client.get("/catalogo/1", headers={"Authorization": "Bearer token_autorizzato"})
+    assert verifica.status_code == 200
+    assert verifica.json()["quantita"] == 0
+
+def test_rettifica_quantita_uguale():
+    risposta_movimenti = client.get("/movimenti", headers={"Authorization": "Bearer token_autorizzato"})
+    movimenti_prima = len(risposta_movimenti.json())
+    risposta = client.patch("/catalogo/1/rettifica_quantita", json={"quantita": 15}, headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 200
+    body = risposta.json()
+    assert body["articolo"]["quantita"] == 15
+    assert body["movimento"] is None
+    risposta_movimenti_dopo = client.get("/movimenti", headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta_movimenti_dopo.status_code == 200
+    assert movimenti_prima == len(risposta_movimenti_dopo.json())
+
+def test_filtro_tipo_movimenti():
+    risposta = client.get("/movimenti", params={"tipo_movimento": "carico"}, headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 200
+    body = risposta.json()
+    for movimento in body:
+        assert movimento["tipo"] == "carico"
+    assert len(body) == 2
+
+def test_filtro_tipo_movimenti_inesistente():
+    risposta = client.get("/movimenti", params={"tipo_movimento": "inesistente"}, headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 400
+    assert risposta.json()["detail"] == "Tipo movimento non valido"
