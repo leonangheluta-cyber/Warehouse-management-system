@@ -5,18 +5,21 @@ A small warehouse management backend built with **FastAPI**, **Pydantic**, **SQL
 
 > **Status: work in progress.** Version 1 (items, loading, picking) and version 2
 > (operators, stock movement history, authentication and roles) are complete.
-> The project started on SQLite and has been moved to PostgreSQL with Alembic migrations.
+> The project started on SQLite and has been moved to PostgreSQL with Alembic migrations,
+> and the API can now run in a Docker container.
 > Next steps are in the [roadmap](#roadmap).
 
 ## What it does
 
 - **Items catalogue**: create, list (with filters by name, category, max price, max quantity and insertion date), read, update and delete items
 - **Loading and picking**: add or remove stock from an item
+- **Stock adjustment**: a manager sets the quantity actually counted on the shelf when it doesn't match the system
 - **Users with roles**: *operators* (`addetto`) move the goods, *managers* (`responsabile`) control everything
 - **Login with session tokens**: every request except login must carry a valid token
 - **Movement history**: every loading and picking is recorded with *who*, *what*, *how many*, *when*
   and the *stock left after the movement*
 - **Manager view**: a single endpoint that returns the full history with operator and item names
+- **Movement type filter**: the full history and the operator report can be filtered by movement type
 - **Operator report**: all movements of one operator, filterable by type and day
 - **Item history**: all movements of one item, filterable by day
 
@@ -44,8 +47,26 @@ These are the decisions I'm most interested in, because they come from real ware
   real movement is found, the `409` stops the request and nothing is deleted.
 - **The initial stock is part of the history.** Creating an item also records a
   `nuovo articolo` movement with the starting quantity, in the same commit.
+- **Stock adjustments record the difference, not the counted quantity.** When the stock on the
+  shelf doesn't match the system (the classic inventory difference), a manager enters the quantity
+  actually counted. The item takes that quantity and a `rettifica` movement records the signed
+  difference: system 10, counted 7 → `-3`, so the history shows at a glance how many pieces were
+  missing. If the counted quantity is the same as the stock, nothing changes and no movement is recorded.
+  A counted quantity of `0` (everything is gone) is allowed, a negative one is rejected with `422`.
 - **All-or-nothing writes.** Stock update and movement record are committed together,
   once, at the end of the request: if one of the two fails, nothing is saved.
+
+### HTTP methods
+
+The method of each endpoint is chosen by what the operation does, so that a client knows from the
+method alone whether a request can be safely repeated:
+
+- **`PATCH` for operations that set a value** and are therefore **idempotent**: sending the same
+  request twice gives the same result. Updating an item or a user, and the stock adjustment, which
+  sets an absolute quantity (repeating it finds the quantity already set and records nothing).
+- **`POST` for operations that create something or add/remove a quantity**, which are **not
+  idempotent**: loading 5 pieces twice loads 10. Loading and picking return `201 Created`, since
+  each call creates a new movement. A client (or a proxy) must never retry them automatically.
 
 ### Security
 
@@ -95,6 +116,8 @@ app/
 └── test_gestionale_orm.py # tests
 alembic/
 └── versions/              # database migrations (the first one creates all the tables)
+Dockerfile                 # builds the image of the API
+.dockerignore              # what never goes into the image (.venv, .env, .git, databases, caches)
 ```
 
 - **Each group of endpoints is an `APIRouter`** with its own prefix and tag, mounted in
@@ -118,6 +141,9 @@ alembic/
 - **"Find or 404" lookups are reusable dependencies.** `ArticoloDep` and `UtenteDep`
   (`Annotated[..., Depends(...)]`) read the id from the path, load the row and answer `404`
   if it doesn't exist, before the route body runs. Routes just ask for `articolo: ArticoloDep`.
+- **Allowed movement types are defined once.** The `tipo_movimento` filters of both history
+  endpoints check the value against a single list (`TIPI_MOVIMENTO`) and answer `400` for an
+  unknown type, so adding a new type means changing one line.
 - **List filters are a Pydantic model.** The five optional filters of `GET /catalogo` are declared in
   one model (`FiltriCatalogo`) read from the query string with `Annotated[FiltriCatalogo, Query()]`:
   each filter adds a `.where()` to the same query, and invalid values (e.g. a negative quantity)
@@ -150,11 +176,14 @@ All endpoints except `/login` require the header `Authorization: Bearer <token>`
 | `GET` | `/catalogo/{id_prodotto}` | operator, manager | Read one item |
 | `PATCH` | `/catalogo/{id_prodotto}` | manager | Update name, price or category: only the fields sent are changed, `null` values are ignored |
 | `DELETE` | `/catalogo/{id_prodotto}` | manager | Delete an item (`409` if it has movements other than `nuovo articolo`) |
-| `PATCH` | `/catalogo/{id_prodotto}/carico` | operator, manager | Load stock (records a movement) |
-| `PATCH` | `/catalogo/{id_prodotto}/prelievo` | operator, manager | Pick stock (records a movement, reports missing pieces) |
-| `GET` | `/movimenti` | manager | Full movement history with operator and item names (through ORM relationships), optional filter `data` (YYYY-MM-DD) |
-| `GET` | `/movimenti/{id_utente}` | manager | Movements of one operator, optional filters `tipo_movimenti` (`carico` / `prelievo` / `nuovo articolo`) and `data` |
+| `POST` | `/catalogo/{id_prodotto}/carico` | operator, manager | Load stock (records a movement, `201`) |
+| `POST` | `/catalogo/{id_prodotto}/prelievo` | operator, manager | Pick stock (records a movement, reports missing pieces, `201`) |
+| `PATCH` | `/catalogo/{id_prodotto}/rettifica_quantita` | manager | Stock adjustment: set the counted quantity (≥ 0); records a `rettifica` movement with the signed difference, or nothing if the quantity is unchanged |
+| `GET` | `/movimenti` | manager | Full movement history with operator and item names (through ORM relationships), optional filters `tipo_movimento` and `data` (YYYY-MM-DD) |
+| `GET` | `/movimenti/{id_utente}` | manager | Movements of one operator, optional filters `tipo_movimento` and `data` |
 | `GET` | `/catalogo/{id_prodotto}/movimenti` | manager | Movements of one item, optional filter `data` (`404` if the item doesn't exist) |
+
+`tipo_movimento` accepts `nuovo articolo`, `carico`, `prelievo` or `rettifica` (`400` otherwise).
 
 ## Response shapes
 
@@ -163,7 +192,8 @@ All ids are returned as `id`. The main shapes:
 - **User** (`UtenteOut`): `id`, `nome`, `username`, `ruolo` (never the password hash)
 - **Item** (`ArticoloOut`): `id`, `nome`, `categoria`, `prezzo`, `quantita`, `data_inserimento`, `data_ultimo_movimento`
 - **Movement** (`MovimentoOut`): `id`, `id_utente`, `id_articolo`, `quantita`, `tipo`, `data`, `giacenza_dopo_movimento`
-- **New item / loading** (`ArticoloConMovimento`): `{"articolo": {...}, "movimento": {...}}`
+- **New item / loading / stock adjustment** (`ArticoloConMovimento`): `{"articolo": {...}, "movimento": {...}}`;
+  for an adjustment that changes nothing, `"movimento"` is `null`
 - **Picking** (`ArticoloPrelevatoOut`): same as above plus `da_prelevare`, the pieces that were requested but missing
 - **Full history** (`GET /movimenti`, `MovimentoCompletoOut`): each movement with
   `"utente": {"id", "nome"}` and `"articolo": {"nome"}` nested inside
@@ -174,7 +204,7 @@ Four tables in **PostgreSQL**, defined as SQLAlchemy models and created by the f
 
 - `articoli`: id, name, price, category, quantity, insertion date, last movement date
 - `utenti`: id, name, username (unique, lowercase), role, password hash
-- `movimenti`: id, operator id, item id, quantity, type (`nuovo articolo` / `carico` / `prelievo`), date, stock after movement
+- `movimenti`: id, operator id, item id, quantity, type (`nuovo articolo` / `carico` / `prelievo` / `rettifica`), date, stock after movement
 - `sessioni`: token, user id, expiry (deleted together with their user, via cascade)
 
 Two database users, two connection strings:
@@ -238,6 +268,42 @@ Open http://127.0.0.1:8000/docs, call `POST /login` with the first manager's use
 (set in `app/seed.py`) and password, copy the token, click **Authorize** and paste it:
 from then on every endpoint can be tried from the browser.
 
+## Run it with Docker
+
+The API can run in a container, using the `Dockerfile` in the project folder. The database stays
+in the PostgreSQL installed on the host machine (steps 2-5 above).
+
+**1. Build the image**, from the project folder:
+
+```bash
+docker build -t gestionale .
+```
+
+**2. Create an env file for the container**, outside the project (e.g. `~/Secret/.env.docker`),
+with the app connection string. Inside a container `localhost` is the container itself, so the
+host machine is reached with `host.docker.internal` (Docker Desktop):
+
+```
+POSTGRE_GESTIONALE_ADDETTO=postgresql+psycopg://app_gestionale:app_password@host.docker.internal:5432/gestionale_magazzino
+```
+
+No quotes around the value.
+
+**3. Start a container**:
+
+```bash
+docker run --name gestionale_container -p 8002:8000 --env-file ~/Secret/.env.docker -d gestionale
+```
+
+Inside the container uvicorn listens on port `8000` on all addresses (`--host 0.0.0.0`, so that the
+requests forwarded by Docker reach it); `-p 8002:8000` makes Docker listen on port `8002` of the host
+and forward to it. Open http://localhost:8002/docs. If the container stops right away,
+`docker logs gestionale_container` shows the error.
+
+**Secrets never go into the image**: `.env` files are excluded by `.dockerignore` and the connection
+string is passed when the container is created. Changing the code or the `Dockerfile` needs a new
+`docker build`; changing the env file only needs a new container (`docker rm` + `docker run`).
+
 ## Tests
 
 From the project folder:
@@ -253,8 +319,11 @@ never touches the real one. Foreign keys are enabled on the test database too (w
 dedicated test checks that the database really rejects a movement pointing to a missing
 item (`IntegrityError` on commit). They cover the
 normal cases and the edge ones: missing, invalid and expired tokens, wrong role,
-validation errors, missing resources, deletion of items and users with movements, and the
-list filters (each filter test is checked to fail when the filter is removed).
+validation errors, missing resources, deletion of items and users with movements, the
+list filters (each filter test is checked to fail when the filter is removed) and the stock
+adjustment (positive, negative, to zero, unchanged). The "unchanged" test counts the movements
+before and after the request instead of relying on a fixed number, and was checked to fail when
+a movement is recorded anyway.
 
 ## Roadmap
 
@@ -278,9 +347,13 @@ list filters (each filter test is checked to fail when the filter is removed).
 - [x] Startup code with `lifespan` (table creation and seed of the first manager)
 - [x] Pydantic model for the list filters, `quantita_massima` filter
 - [x] PostgreSQL with Alembic migrations and a least-privilege database user
+- [x] Stock adjustment (`rettifica`) as a new movement type
+- [x] Movement type filter on the full history
+- [x] HTTP methods by idempotency: loading and picking moved from `PATCH` to `POST`
+- [x] `Dockerfile` for the API
 - [ ] Tests on PostgreSQL too
-- [ ] Docker (API + PostgreSQL with docker compose)
+- [ ] docker compose (API + PostgreSQL together)
 
 ## Tech stack
 
-Python · FastAPI · Pydantic · SQLAlchemy · PostgreSQL (psycopg) · Alembic · pwdlib (Argon2) · python-dotenv · pytest · SQLite (tests)
+Python · FastAPI · Pydantic · SQLAlchemy · PostgreSQL (psycopg) · Alembic · pwdlib (Argon2) · python-dotenv · pytest · SQLite (tests) · Docker
