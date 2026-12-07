@@ -6,3 +6,4 @@ progettazione.txt
 **/*.sqbpro
 .gitignore
 .git
+.pytest_cache
