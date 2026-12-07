@@ -10,6 +10,8 @@ from pathlib import Path
 patch_env = Path.home() / "Secret" / ".env"
 load_dotenv(dotenv_path=patch_env)
 PERCORSO_POSTGRE_GESTIONALE = os.environ.get("POSTGRE_GESTIONALE_ADDETTO")
+if not PERCORSO_POSTGRE_GESTIONALE:
+    raise RuntimeError("Manca percorso postgre addetto")
 
 engine = create_engine(PERCORSO_POSTGRE_GESTIONALE, echo=True)
 

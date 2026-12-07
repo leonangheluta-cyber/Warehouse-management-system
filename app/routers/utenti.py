@@ -1,10 +1,11 @@
-from fastapi import APIRouter, status
+from fastapi import APIRouter, status, Query
 from fastapi.exceptions import HTTPException
 from app.database import UtenteORM, SessionDep
-from app.schemas import Utente, UtenteOut, ModificaUtente
+from app.schemas import Utente, UtenteOut, ModificaUtente, Paginazione
 from app.security import password_hash, ResponsabileDep
 from app.dependencies import UtenteDep
 from sqlalchemy import select
+from typing import Annotated
 
 router = APIRouter(prefix="/utenti", tags=["UTENTI"])
 
@@ -26,8 +27,8 @@ def nuovo_utente(id_responsabile: ResponsabileDep, session: SessionDep, nuovo: U
 
 
 @router.get("", response_model=list[UtenteOut])
-def mostra_utenti(id_responsabile: ResponsabileDep, session: SessionDep):
-    query = select(UtenteORM)
+def mostra_utenti(paginazione: Annotated[Paginazione, Query()], id_responsabile: ResponsabileDep, session: SessionDep):
+    query = select(UtenteORM).order_by(UtenteORM.id).offset(paginazione.skip).limit(paginazione.limit)
     utenti_trovati = session.scalars(query).all()
     return utenti_trovati
 

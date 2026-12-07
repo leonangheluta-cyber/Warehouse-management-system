@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status, Query
 from fastapi.exceptions import HTTPException
-from app.schemas import Articolo, ModificaArticolo, CaricoPrelievo, MovimentoOut, ArticoloConMovimento, ArticoloOut, ArticoloPrelevatoOut, FiltriCatalogo, CatalogoOut, RettificaQuantita
+from app.schemas import Articolo, ModificaArticolo, CaricoPrelievo, MovimentoOut, ArticoloConMovimento, ArticoloOut, ArticoloPrelevatoOut, FiltriCatalogo, CatalogoOut, RettificaQuantita, PaginazioneConData
 from app.database import ArticoloORM, MovimentoORM, SessionDep
 from app.security import ResponsabileDep, AddettoDep
 from app.dependencies import ArticoloDep
@@ -30,8 +30,8 @@ def aggiungi_articolo(id_utente_movimento: AddettoDep, session: SessionDep, arti
 
 
 @router.get("", response_model=CatalogoOut)
-def trova_prodotti(id_utente: AddettoDep, session: SessionDep, filtri: Annotated[FiltriCatalogo, Query()]):
-    query_catalogo = select(ArticoloORM)
+def trova_prodotti(filtri: Annotated[FiltriCatalogo, Query()], id_utente: AddettoDep, session: SessionDep):
+    query_catalogo = select(ArticoloORM).order_by(ArticoloORM.id).offset(filtri.skip).limit(filtri.limit)
     if filtri.categoria is not None:
         query_catalogo = query_catalogo.where(ArticoloORM.categoria == filtri.categoria.lower())
     if filtri.prezzo_massimo is not None:
@@ -105,10 +105,10 @@ def preleva_merce(id_utente: AddettoDep,session: SessionDep, richiesta: CaricoPr
 
 
 @router.get("/{id_prodotto}/movimenti", response_model=list[MovimentoOut])
-def movimenti_articolo(id_responsabile: ResponsabileDep, articolo: ArticoloDep, session: SessionDep, data: str = None):
-    query_articolo = select(MovimentoORM).where(MovimentoORM.id_articolo == articolo.id)
-    if data is not None:
-        query_articolo = query_articolo.where(MovimentoORM.data.startswith(data))
+def movimenti_articolo(paginazione: Annotated[PaginazioneConData, Query()], id_responsabile: ResponsabileDep, articolo: ArticoloDep, session: SessionDep):
+    query_articolo = select(MovimentoORM).where(MovimentoORM.id_articolo == articolo.id).order_by(MovimentoORM.id).offset(paginazione.skip).limit(paginazione.limit)
+    if paginazione.data is not None:
+        query_articolo = query_articolo.where(MovimentoORM.data.startswith(paginazione.data))
     articolo_movimenti = session.scalars(query_articolo).all()
     return articolo_movimenti
 

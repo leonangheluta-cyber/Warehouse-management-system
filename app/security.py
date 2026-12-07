@@ -6,6 +6,9 @@ from sqlalchemy import select
 from datetime import datetime
 from pwdlib import PasswordHash
 from typing import Annotated
+from pathlib import Path
+from dotenv import load_dotenv
+import os
 
 password_hash = PasswordHash.recommended()
 
@@ -48,6 +51,14 @@ def controlla_ruolo_responsabile(session: SessionDep, id_utente: int = Depends(c
     else:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Utente non trovato")
 
+
+def controllo_presenza_password():
+    path_env = Path.home()/"Secret"/".env"
+    load_dotenv(dotenv_path=path_env)
+    password = os.environ.get("PASSWORD_RESPONSABILE")
+    if not password:
+        raise RuntimeError("Manca password responsabile nel .env")
+    return password
 
 ResponsabileDep = Annotated[int, Depends(controlla_ruolo_responsabile)]
 AddettoDep = Annotated[int, Depends(controlla_ruolo_addetto_responsabile)]

@@ -3,21 +3,17 @@ from sqlalchemy import create_engine, event
 import os
 from app.database import ArticoloORM, MovimentoORM, UtenteORM, SessioneORM, Base, apri_db
 from app.gestionale import app
-from app.security import password_hash
+from app.security import password_hash, controllo_presenza_password
 import pytest
 from fastapi.testclient import TestClient
 from datetime import datetime
-from dotenv import load_dotenv
-from pathlib import Path
 from sqlalchemy.exc import IntegrityError
 
 client = TestClient(app)
 
 CARTELLA = os.path.dirname(os.path.abspath(__file__))
 PERCORSO_DB = os.path.join(CARTELLA, "test_orm.db")
-path_env = Path.home()/ "Secret" / ".env"
-load_dotenv(dotenv_path=path_env)
-password_responsabile = os.environ.get("PASSWORD_RESPONSABILE")
+password_responsabile = controllo_presenza_password()
 HASH_PASSWORD_RESPONSABILE = password_hash.hash(password_responsabile)
 
 engine_test = create_engine(f"sqlite+pysqlite:///{PERCORSO_DB}")

@@ -34,13 +34,6 @@ class ModificaUtente(BaseModel):
     username: str | None =  Field(default = None, min_length=3, max_length=15)
     ruolo: str | None = Field(default=None)
 
-class FiltriCatalogo(BaseModel):
-    categoria: str | None = None 
-    prezzo_massimo: float | None = None
-    data_inserimento: str | None = None
-    nome: str | None = None
-    quantita_massima: int | None = Field(default=None, ge=0)
-
 #------- response_model ----------
 
 class UtenteOut(BaseModel):
@@ -96,3 +89,22 @@ class MovimentoCompletoOut(BaseModel):
 class CatalogoOut(BaseModel):
     articoli: list[ArticoloOut]
     totale: int
+
+# --------- paginazione ----------
+
+class Paginazione(BaseModel):
+    skip: int = Field(default=0, ge=0)
+    limit: int = Field(default=20, ge=1, le=100)
+
+class FiltriCatalogo(Paginazione):
+    categoria: str | None = None 
+    prezzo_massimo: float | None = None
+    data_inserimento: str | None = None
+    nome: str | None = None
+    quantita_massima: int | None = Field(default=None, ge=0)
+
+class PaginazioneConData(Paginazione):
+    data: str | None = None
+
+class PaginazioneDataEMovimento(PaginazioneConData):
+    tipo_movimento: str | None = None
