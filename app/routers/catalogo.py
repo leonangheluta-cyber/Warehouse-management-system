@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status, Query
 from fastapi.exceptions import HTTPException
-from app.schemas import Articolo, ModificaArticolo, CaricoPrelievo, MovimentoOut, ArticoloConMovimento, ArticoloOut, ArticoloPrelevatoOut, FiltriCatalogo, CatalogoOut, RettificaQuantita, PaginazioneConData
+from app.schemas import Articolo, ModificaArticolo, CaricoPrelievo, MovimentoOut, ArticoloConMovimento, ArticoloOut, ArticoloPrelevatoOut, FiltriCatalogo, CatalogoOut, RettificaQuantita, PaginazioneDataEMovimento
 from app.database import ArticoloORM, MovimentoORM, SessionDep
 from app.security import ResponsabileDep, AddettoDep
 from app.dependencies import ArticoloDep
@@ -105,10 +105,12 @@ def preleva_merce(id_utente: AddettoDep,session: SessionDep, richiesta: CaricoPr
 
 
 @router.get("/{id_prodotto}/movimenti", response_model=list[MovimentoOut])
-def movimenti_articolo(paginazione: Annotated[PaginazioneConData, Query()], id_responsabile: ResponsabileDep, articolo: ArticoloDep, session: SessionDep):
+def movimenti_articolo(paginazione: Annotated[PaginazioneDataEMovimento, Query()], id_responsabile: ResponsabileDep, articolo: ArticoloDep, session: SessionDep):
     query_articolo = select(MovimentoORM).where(MovimentoORM.id_articolo == articolo.id).order_by(MovimentoORM.id).offset(paginazione.skip).limit(paginazione.limit)
     if paginazione.data is not None:
         query_articolo = query_articolo.where(MovimentoORM.data.startswith(paginazione.data))
+    if paginazione.tipo_movimento is not None:
+        query_articolo = query_articolo.where(MovimentoORM.tipo == paginazione.tipo_movimento)
     articolo_movimenti = session.scalars(query_articolo).all()
     return articolo_movimenti
 

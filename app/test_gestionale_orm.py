@@ -125,8 +125,9 @@ def test_ruolo_sbagliato():
     dati = UTENTE_VALIDO.copy()
     dati["ruolo"] = "magazziniere"
     risposta = client.post("/utenti", json=dati, headers={"Authorization": "Bearer token_autorizzato"})
-    assert risposta.status_code == 400
-    assert risposta.json()["detail"] == "Inserire addetto o responsabile"
+    assert risposta.status_code == 422
+    assert risposta.json()["detail"][0]["type"] == "literal_error"
+    assert risposta.json()["detail"][0]["loc"] == ["body","ruolo"]
 
 def test_username_gia_preso():
     dati = UTENTE_VALIDO.copy()
@@ -502,8 +503,10 @@ def test_patch_articolo_nome_null():
 
 def test_patch_utente_ruolo_sbagliato():
     risposta = client.patch("/utenti/1", json={"ruolo": "impiegato"}, headers={"Authorization": "Bearer token_autorizzato"})
-    assert risposta.status_code == 400
-    assert risposta.json()["detail"] == "Inserire addetto o responsabile"
+    assert risposta.status_code == 422
+    assert risposta.json()["detail"][0]["type"] == "literal_error"
+    assert risposta.json()["detail"][0]["loc"] == ["body","ruolo"]
+
 
 def test_patch_utente_username_gia_presente():
     risposta = client.patch("/utenti/1", json={"username": "mario.m"}, headers={"Authorization": "Bearer token_autorizzato"})
@@ -556,12 +559,12 @@ def test_patch_utente_username_lower():
     assert verifica.status_code == 200
     assert verifica.json()["username"] == "leone.l"
 
-def test_patch_utente_ruolo_lower():
+def test_patch_utente_ruolo_maiuscole_rifiutate():
     risposta = client.patch("/utenti/2", json={"ruolo": "RESPONSABILE"}, headers={"Authorization": "Bearer token_autorizzato"})
-    assert risposta.status_code == 200
+    assert risposta.status_code == 422
     verifica = client.get("/utenti/2", headers={"Authorization": "Bearer token_autorizzato"})
     assert verifica.status_code == 200
-    assert verifica.json()["ruolo"] == "responsabile"
+    assert verifica.json()["ruolo"] == "addetto"
 
 def test_patch_utente_username_gia_presente_lower():
     risposta = client.patch("/utenti/1", json={"username": "MARIO.M"}, headers={"Authorization": "Bearer token_autorizzato"})
@@ -671,5 +674,6 @@ def test_filtro_tipo_movimenti():
 
 def test_filtro_tipo_movimenti_inesistente():
     risposta = client.get("/movimenti", params={"tipo_movimento": "inesistente"}, headers={"Authorization": "Bearer token_autorizzato"})
-    assert risposta.status_code == 400
-    assert risposta.json()["detail"] == "Tipo movimento non valido"
+    assert risposta.status_code == 422
+    assert risposta.json()["detail"][0]["type"] == "literal_error"
+    assert risposta.json()["detail"][0]["loc"] == ["query","tipo_movimento"]
