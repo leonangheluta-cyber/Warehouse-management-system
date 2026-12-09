@@ -16,11 +16,8 @@ def nuovo_utente(id_responsabile: ResponsabileDep, session: SessionDep, nuovo: U
     utente_trovato = session.scalars(query_utente).one_or_none()
     if utente_trovato is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username gia presente")
-    ruolo = nuovo.ruolo.lower()
-    if ruolo not in ["addetto", "responsabile"]:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Inserire addetto o responsabile")
     hash_utente = password_hash.hash(nuovo.password)
-    nuovo_utente = UtenteORM(nome = nuovo.nome.capitalize(), hash_utente = hash_utente, username = username, ruolo = ruolo)
+    nuovo_utente = UtenteORM(nome = nuovo.nome.capitalize(), hash_utente = hash_utente, username = username, ruolo = nuovo.ruolo)
     session.add(nuovo_utente)
     session.commit()
     return nuovo_utente
@@ -52,10 +49,6 @@ def modifica_utente(responsabile: ResponsabileDep, utente: UtenteDep, session: S
     for field, value in nuovo.model_dump(exclude_unset=True).items():
         if not value:
             continue
-        if field == "ruolo":
-            value = value.lower()
-            if value not in ["addetto", "responsabile"]:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Inserire addetto o responsabile")
         if field == "nome":
             value = value.capitalize()
         if field == "username":

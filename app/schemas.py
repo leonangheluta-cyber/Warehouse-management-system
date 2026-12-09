@@ -1,4 +1,5 @@
 from pydantic import BaseModel, Field
+from typing import Literal
 
 #------- Pydantic class -------
 
@@ -22,7 +23,7 @@ class RettificaQuantita(BaseModel):
 class Utente(BaseModel):
     nome: str = Field(min_length = 2)
     username: str = Field(min_length=3, max_length=15)
-    ruolo: str = Field(min_length=2, max_length=50)
+    ruolo: Literal["addetto", "responsabile"]
     password: str = Field(min_length = 8)
 
 class LoginUtente(BaseModel):
@@ -32,7 +33,7 @@ class LoginUtente(BaseModel):
 class ModificaUtente(BaseModel):
     nome: str | None = Field(default=None, min_length=2)
     username: str | None =  Field(default = None, min_length=3, max_length=15)
-    ruolo: str | None = Field(default=None)
+    ruolo: Literal["addetto", "responsabile"] | None = None
 
 #------- response_model ----------
 
@@ -107,4 +108,4 @@ class PaginazioneConData(Paginazione):
     data: str | None = None
 
 class PaginazioneDataEMovimento(PaginazioneConData):
-    tipo_movimento: str | None = None
+    tipo_movimento: Literal["carico", "prelievo", "nuovo articolo", "rettifica"] | None = None
