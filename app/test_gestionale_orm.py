@@ -369,14 +369,14 @@ def test_movimenti_completo_filtro_data():
     dati = risposta.json()
     assert risposta.status_code == 200
     assert dati != []
-    for riga in dati:
+    for riga in dati["movimenti"]:
         assert riga["data"].split()[0] == solo_data
 
 def test_data_inesistente():
     risposta = client.get("/movimenti?data=2030-10-10", headers={"Authorization": "Bearer token_autorizzato"})
     assert risposta.status_code == 200
-    assert risposta.json() == []
-    
+    assert risposta.json()["movimenti"] == []
+    assert risposta.json()["totale"] == 0
 
 def test_movimenti_utente_inesistente():
     risposta = client.get("/movimenti/9999", headers={"Authorization": "Bearer token_autorizzato"})
@@ -388,14 +388,14 @@ def test_movimenti_filtro_carico():
     assert risposta.status_code == 200
     dati = risposta.json()
     assert dati!= []
-    for riga in dati:
+    for riga in dati["movimenti"]:
         assert riga["tipo"] == "carico"
 
 def test_mostra_utenti():
     risposta = client.get("/utenti", headers={"Authorization": "Bearer token_autorizzato"})
     assert risposta.status_code == 200
     assert risposta.json() != []
-    assert risposta.json()[0]["nome"] =="Leon"
+    assert risposta.json()["utenti"][0]["nome"] =="Leon"
 
 def test_mostra_utenti_non_autorizzato():
     login = client.post("/login", json={"username": "mario.m", "password": "cane12345"})
@@ -484,11 +484,11 @@ def test_movimenti_completo_annidati():
     risposta = client.get("/movimenti", headers={"Authorization": "Bearer token_autorizzato"})
     assert risposta.status_code == 200
     body = risposta.json()
-    assert len(body) == 3
-    assert body[-1]["id"] == len(body)
-    assert body[-1]["utente"]["nome"] == "Mario"
-    assert body[-1]["articolo"]["nome"] == "Mouse da gaming"
-    for dati in body:
+    assert len(body["movimenti"]) == 3
+    assert body["movimenti"][-1]["utente"]["id"] == len(body)
+    assert body["movimenti"][-1]["utente"]["nome"] == "Mario"
+    assert body["movimenti"][-1]["articolo"]["nome"] == "Mouse da gaming"
+    for dati in body["movimenti"]:
         assert "hash_utente" not in dati["utente"]
 
 def test_patch_articolo_categoria_lower():
@@ -668,12 +668,26 @@ def test_filtro_tipo_movimenti():
     risposta = client.get("/movimenti", params={"tipo_movimento": "carico"}, headers={"Authorization": "Bearer token_autorizzato"})
     assert risposta.status_code == 200
     body = risposta.json()
-    for movimento in body:
+    for movimento in body["movimenti"]:
         assert movimento["tipo"] == "carico"
-    assert len(body) == 2
+    assert len(body["movimenti"]) == 2
 
 def test_filtro_tipo_movimenti_inesistente():
     risposta = client.get("/movimenti", params={"tipo_movimento": "inesistente"}, headers={"Authorization": "Bearer token_autorizzato"})
     assert risposta.status_code == 422
     assert risposta.json()["detail"][0]["type"] == "literal_error"
     assert risposta.json()["detail"][0]["loc"] == ["query","tipo_movimento"]
+
+def test_query_totale_catalogo_limit_1():
+    risposta = client.get("/catalogo?skip=0&limit=1&prezzo_massimo=50", headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 200
+    body = risposta.json()
+    assert len(body["articoli"]) == 1
+    assert body["totale"] == 2
+
+def test_query_totale_catalogo_skip_1():
+    risposta = client.get("/catalogo?skip=1&prezzo_massimo=50", headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 200
+    body = risposta.json()
+    assert len(body["articoli"]) == 1
+    assert body["totale"] == 2
