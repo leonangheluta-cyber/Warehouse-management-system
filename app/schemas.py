@@ -35,23 +35,27 @@ class ModificaUtente(BaseModel):
     username: str | None =  Field(default = None, min_length=3, max_length=15)
     ruolo: Literal["addetto", "responsabile"] | None = None
 
-#------- response_model ----------
+
+#------- response_model UTENTI ----------
+
 
 class UtenteOut(BaseModel):
     id: int
     nome: str
     username: str
     ruolo: str
-    
 
-class MovimentoOut(BaseModel):
+class TotaleUtenti(BaseModel):
+    utenti: list[UtenteOut]
+    totale: int
+
+class UtenteMovimento(BaseModel):
     id: int
-    id_utente: int
-    id_articolo: int
-    quantita: int
-    tipo: str
-    data: str
-    giacenza_dopo_movimento: int
+    nome: str
+
+
+#------- response_model ARTICOLI ----------
+
 
 class ArticoloOut(BaseModel):
     id: int
@@ -71,12 +75,28 @@ class ArticoloPrelevatoOut(BaseModel):
     movimento: MovimentoOut
     da_prelevare: int
 
-class UtenteMovimento(BaseModel):
-    id: int
-    nome: str
-
 class ArticoloMovimento(BaseModel):
     nome: str
+
+class CatalogoOut(BaseModel):
+    articoli: list[ArticoloOut]
+    totale: int
+    
+#------- response_model MOVIMENTI ----------
+
+
+class MovimentoOut(BaseModel):
+    id: int
+    id_utente: int
+    id_articolo: int
+    quantita: int
+    tipo: str
+    data: str
+    giacenza_dopo_movimento: int
+
+class TotaleMovimento(BaseModel):
+    movimenti: list[MovimentoOut]
+    totale: int
 
 class MovimentoCompletoOut(BaseModel):
     id: int
@@ -87,11 +107,13 @@ class MovimentoCompletoOut(BaseModel):
     utente: UtenteMovimento
     articolo: ArticoloMovimento
 
-class CatalogoOut(BaseModel):
-    articoli: list[ArticoloOut]
+class TotaleMovimentoCompleto(BaseModel):
+    movimenti: list[MovimentoCompletoOut]
     totale: int
 
+
 # --------- paginazione ----------
+
 
 class Paginazione(BaseModel):
     skip: int = Field(default=0, ge=0)

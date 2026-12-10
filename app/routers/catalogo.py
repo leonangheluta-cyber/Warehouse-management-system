@@ -4,7 +4,7 @@ from app.schemas import Articolo, ModificaArticolo, CaricoPrelievo, MovimentoOut
 from app.database import ArticoloORM, MovimentoORM, SessionDep
 from app.security import ResponsabileDep, AddettoDep
 from app.dependencies import ArticoloDep
-from sqlalchemy import select
+from sqlalchemy import select, func
 from datetime import datetime
 from typing import Annotated
 
@@ -32,18 +32,25 @@ def aggiungi_articolo(id_utente_movimento: AddettoDep, session: SessionDep, arti
 @router.get("", response_model=CatalogoOut)
 def trova_prodotti(filtri: Annotated[FiltriCatalogo, Query()], id_utente: AddettoDep, session: SessionDep):
     query_catalogo = select(ArticoloORM).order_by(ArticoloORM.id).offset(filtri.skip).limit(filtri.limit)
+    query_totale = select(func.count(ArticoloORM.id))
     if filtri.categoria is not None:
         query_catalogo = query_catalogo.where(ArticoloORM.categoria == filtri.categoria.lower())
+        query_totale = query_totale.where(ArticoloORM.categoria == filtri.categoria.lower())
     if filtri.prezzo_massimo is not None:
         query_catalogo = query_catalogo.where(ArticoloORM.prezzo <= filtri.prezzo_massimo)
+        query_totale = query_totale.where(ArticoloORM.prezzo <= filtri.prezzo_massimo)
     if filtri.data_inserimento is not None:
         query_catalogo = query_catalogo.where(ArticoloORM.data_inserimento.startswith(filtri.data_inserimento))
+        query_totale = query_totale.where(ArticoloORM.data_inserimento.startswith(filtri.data_inserimento))
     if filtri.nome is not None:
         query_catalogo = query_catalogo.where(ArticoloORM.nome.ilike(f"%{filtri.nome}%"))
+        query_totale = query_totale.where(ArticoloORM.nome.ilike(f"%{filtri.nome}%"))
     if filtri.quantita_massima is not None:
         query_catalogo = query_catalogo.where(ArticoloORM.quantita <= filtri.quantita_massima)
+        query_totale = query_totale.where(ArticoloORM.quantita <= filtri.quantita_massima)
     catalogo_trovato = session.scalars(query_catalogo).all()
-    return {"articoli": catalogo_trovato, "totale": len(catalogo_trovato)}
+    totale = session.scalar(query_totale)
+    return {"articoli": catalogo_trovato, "totale": totale}
 
 
 @router.get("/{id_prodotto}", response_model=ArticoloOut)
