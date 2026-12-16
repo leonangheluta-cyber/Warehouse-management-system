@@ -1,9 +1,10 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, select
 import os
 from app.database import ArticoloORM, MovimentoORM, UtenteORM, SessioneORM, Base, apri_db
 from app.gestionale import app
 from app.security import password_hash, controllo_presenza_password
+from app.pulizia_sessioni import pulisci_sessioni
 import pytest
 from fastapi.testclient import TestClient
 from datetime import datetime
@@ -691,3 +692,60 @@ def test_query_totale_catalogo_skip_1():
     body = risposta.json()
     assert len(body["articoli"]) == 1
     assert body["totale"] == 2
+
+def test_logout_ok():
+    risposta = client.delete("/logout", headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 200
+    assert risposta.json()["messaggio"] == "Leon ha eseguito il logout"
+
+def test_doppio_logout():
+    risposta = client.delete("/logout", headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 200
+    assert risposta.json()["messaggio"] == "Leon ha eseguito il logout"
+    verifica = client.delete("/logout", headers={"Authorization": "Bearer token_autorizzato"})
+    assert verifica.status_code == 401
+    assert verifica.json()["detail"] == "Utente non loggato"
+
+def test_logout_token_scaduto():
+    risposta = client.delete("/logout", headers={"Authorization": "Bearer token_scaduto"})
+    assert risposta.status_code == 401
+    assert risposta.json()["detail"] == "Token scaduto"
+
+def test_doppio_logout_token_scaduto():
+    risposta = client.delete("/logout", headers={"Authorization": "Bearer token_scaduto"})
+    assert risposta.status_code == 401
+    assert risposta.json()["detail"] == "Token scaduto"
+    risposta = client.delete("/logout", headers={"Authorization": "Bearer token_scaduto"})
+    assert risposta.status_code == 401
+    assert risposta.json()["detail"] == "Utente non loggato"
+
+def test_logout_utente_non_loggato():
+    risposta = client.delete("/logout", headers={"Authorization": "Bearer token_inventato"})
+    assert risposta.status_code == 401
+    assert risposta.json()["detail"] == "Utente non loggato"
+
+def test_logout_token_non_funzionante():
+    risposta = client.delete("/logout", headers={"Authorization": "Bearer token_autorizzato"})
+    assert risposta.status_code == 200
+    assert risposta.json()["messaggio"] == "Leon ha eseguito il logout"
+    verifica = client.get("/catalogo", headers={"Authorization": "Bearer token_autorizzato"})
+    assert verifica.status_code == 401
+    assert verifica.json()["detail"] == "Token non valido"
+
+def test_logout_senza_token():
+    risposta = client.delete("/logout")
+    assert risposta.status_code == 401
+    assert risposta.json()["detail"] == "Not authenticated"
+
+def test_pulizia_sessioni_scadute():
+    with Session(engine_test) as session:
+        pulisci_sessioni(session)
+        query_sessioni = select(SessioneORM)
+        sessioni_trovate = session.scalars(query_sessioni).all()
+        assert len(sessioni_trovate) == 2
+        lista_token = []
+        for sessione in sessioni_trovate:
+            lista_token.append(sessione.token)
+        assert "token_autorizzato" in lista_token
+        assert "token_scaduto" not in lista_token
+
