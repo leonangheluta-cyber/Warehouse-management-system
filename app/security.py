@@ -9,15 +9,26 @@ from typing import Annotated
 from pathlib import Path
 from dotenv import load_dotenv
 import os
+import hashlib
+
 
 password_hash = PasswordHash.recommended()
 
 schema_bearer = HTTPBearer()
 
 
+def calcolo_hash_token(token):
+    sha256 = hashlib.sha256()
+    token_bytes = bytes(token, "utf-8")
+    sha256.update(token_bytes)
+    token_hash = sha256.hexdigest()
+    return token_hash
+
+
 def controlla_token(session: SessionDep, credenziali: HTTPAuthorizationCredentials = Depends(schema_bearer)):
     token = credenziali.credentials
-    query_sessione = select(SessioneORM).where(SessioneORM.token == token)
+    token_hash = calcolo_hash_token(token)
+    query_sessione = select(SessioneORM).where(SessioneORM.token == token_hash)
     sessione_trovata = session.scalars(query_sessione).one_or_none()
     if sessione_trovata is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token non valido")
@@ -59,6 +70,7 @@ def controllo_presenza_password():
     if not password:
         raise RuntimeError("Manca password responsabile nel .env")
     return password
+
 
 ResponsabileDep = Annotated[int, Depends(controlla_ruolo_responsabile)]
 AddettoDep = Annotated[int, Depends(controlla_ruolo_addetto_responsabile)]
