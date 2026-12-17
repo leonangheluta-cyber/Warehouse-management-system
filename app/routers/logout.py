@@ -2,7 +2,7 @@ from fastapi import APIRouter, status, Depends
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.exceptions import HTTPException
 from app.database import SessioneORM, SessionDep
-from app.security import schema_bearer
+from app.security import schema_bearer, calcolo_hash_token
 from sqlalchemy import select
 from datetime import datetime
 
@@ -14,7 +14,8 @@ router = APIRouter(prefix="/logout", tags=["LOGOUT"])
 def logout(session: SessionDep, credenziali: HTTPAuthorizationCredentials = Depends(schema_bearer)):
     data = str(datetime.now().replace(microsecond=0))
     token = credenziali.credentials
-    query_sessione = select(SessioneORM).where(SessioneORM.token == token)
+    token_hash = calcolo_hash_token(token)
+    query_sessione = select(SessioneORM).where(SessioneORM.token == token_hash)
     sessione_utente = session.scalars(query_sessione).one_or_none()
     if not sessione_utente:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Utente non loggato")

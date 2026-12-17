@@ -3,7 +3,7 @@ from sqlalchemy import create_engine, event, select
 import os
 from app.database import ArticoloORM, MovimentoORM, UtenteORM, SessioneORM, Base, apri_db
 from app.gestionale import app
-from app.security import password_hash, controllo_presenza_password
+from app.security import password_hash, controllo_presenza_password, calcolo_hash_token
 from app.pulizia_sessioni import pulisci_sessioni
 import pytest
 from fastapi.testclient import TestClient
@@ -47,9 +47,9 @@ def inserisci_dati_prova():
         nuovo_movimento_uno = MovimentoORM(id_utente = 1, id_articolo = 1, quantita = 10, tipo = "carico", data = data_test, giacenza_dopo_movimento = 15)
         nuovo_movimento_due = MovimentoORM(id_utente = 1, id_articolo = 2, quantita = 10, tipo = "prelievo", data = data_test, giacenza_dopo_movimento = 24)
         nuovo_movimento_tre = MovimentoORM(id_utente = 2, id_articolo = 1, quantita = 10, tipo = "carico", data = data_test, giacenza_dopo_movimento = 24)
-        nuova_sessione_uno = SessioneORM(id_utente = 1, token = "token_autorizzato", scadenza = "2030-10-10 00:00:00")
-        nuova_sessione_due = SessioneORM(id_utente = 2, token = "token_scaduto", scadenza = "2000-10-10 00:00:00")
-        nuova_sessione_tre = SessioneORM(id_utente = 3, token = "token_non_autorizzato", scadenza = "2030-10-10 00:00:00")
+        nuova_sessione_uno = SessioneORM(id_utente = 1, token = calcolo_hash_token("token_autorizzato"), scadenza = "2030-10-10 00:00:00")
+        nuova_sessione_due = SessioneORM(id_utente = 2, token = calcolo_hash_token("token_scaduto"), scadenza = "2000-10-10 00:00:00")
+        nuova_sessione_tre = SessioneORM(id_utente = 3, token = calcolo_hash_token("token_non_autorizzato"), scadenza = "2030-10-10 00:00:00")
         session.add_all([nuovo_articolo_uno, nuovo_articolo_due, nuovo_articolo_tre, nuovo_utente_uno, nuovo_utente_due, nuovo_utente_tre, nuovo_movimento_uno, nuovo_movimento_due, nuovo_movimento_tre, nuova_sessione_uno, nuova_sessione_due, nuova_sessione_tre])
         session.commit()
 
@@ -746,6 +746,19 @@ def test_pulizia_sessioni_scadute():
         lista_token = []
         for sessione in sessioni_trovate:
             lista_token.append(sessione.token)
-        assert "token_autorizzato" in lista_token
-        assert "token_scaduto" not in lista_token
+        assert calcolo_hash_token("token_autorizzato") in lista_token
+        assert calcolo_hash_token("token_scaduto") not in lista_token
+
+def test_login_token_calcolato_in_hash():
+    login = client.post("/login", json={"username": "leon.l", "password": password_responsabile})
+    assert login.status_code == 200
+    token = login.json()["token"]
+    token_hash = calcolo_hash_token(token)
+    with Session(engine_test) as session:
+        query_sessione_token = select(SessioneORM).where(SessioneORM.token == token)
+        sessione_non_trovata = session.scalars(query_sessione_token).one_or_none()
+        assert sessione_non_trovata is None
+        query_sessione_token_hash = select(SessioneORM).where(SessioneORM.token == token_hash)
+        sessione_trovata = session.scalars(query_sessione_token_hash).one_or_none()
+        assert sessione_trovata is not None
 
