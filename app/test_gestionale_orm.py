@@ -142,7 +142,7 @@ def test_rimuovi_utente_senza_autorizzazione():
     token = login.json()["token"]
     risposta = client.delete("/utenti/3", headers={"Authorization": f"Bearer {token}"})
     assert risposta.status_code == 403
-    assert risposta.json()["detail"] == "Azione negata"
+    assert risposta.json()["detail"] == "Non autorizzato"
 
 def test_registra_e_cancella_utente_e_aggiunta_prodotto_utente_cancellato():
     registrazione = client.post("/utenti", json=UTENTE_VALIDO, headers={"Authorization": "Bearer token_autorizzato"})
@@ -277,7 +277,7 @@ def test_rimuovi_prodotto_senza_autorizzazione():
     token = login.json()["token"]
     risposta = client.delete("/catalogo/3", headers={"Authorization": f"Bearer {token}"})
     assert risposta.status_code == 403
-    assert risposta.json()["detail"] == "Azione negata"
+    assert risposta.json()["detail"] == "Non autorizzato"
 
 def test_modifica_articolo_id_inesistente():
     risposta = client.patch("/catalogo/99999", json={}, headers={"Authorization": "Bearer token_autorizzato"})
@@ -289,7 +289,7 @@ def test_modifica_articolo_non_autorizzato():
     token = login.json()["token"]
     risposta = client.patch("/catalogo/1", json={"quantita": 5}, headers={"Authorization": f"Bearer {token}"})
     assert risposta.status_code == 403
-    assert risposta.json()["detail"] == "Azione negata"
+    assert risposta.json()["detail"] == "Non autorizzato"
 
 def test_modifica_articolo_nome_corto():
     risposta = client.patch("/catalogo/1", json={"nome" : "a"}, headers={"Authorization": "Bearer token_autorizzato"})
@@ -403,7 +403,7 @@ def test_mostra_utenti_non_autorizzato():
     token = login.json()["token"]
     risposta = client.get("/utenti", headers={"Authorization": f"Bearer {token}"})
     assert risposta.status_code == 403
-    assert risposta.json()["detail"] == "Azione negata"
+    assert risposta.json()["detail"] == "Non autorizzato"
 
 def test_inserimenti_prodotto_valido():
     dati = PRODOTTO_VALIDO.copy()
@@ -546,7 +546,7 @@ def test_patch_utente_capitalize_nome():
 def test_patch_utente_non_autorizzato():
     risposta = client.patch("/utenti/1", json={"nome": "leon"}, headers={"Authorization": "Bearer token_non_autorizzato"})
     assert risposta.status_code == 403
-    assert risposta.json()["detail"] == "Azione negata"
+    assert risposta.json()["detail"] == "Non autorizzato"
 
 def test_patch_utente_inesistente():
     risposta = client.patch("/utenti/4", json={"nome": "Marco"}, headers={"Authorization": "Bearer token_autorizzato"})
@@ -640,7 +640,7 @@ def test_rettifica_articolo_inesistente():
 def test_rettifica_utente_non_autorizzato():
     risposta = client.patch("/catalogo/9999/rettifica_quantita", json={"quantita": 5}, headers={"Authorization": "Bearer token_non_autorizzato"})
     assert risposta.status_code == 403
-    assert risposta.json()["detail"] == "Azione negata"
+    assert risposta.json()["detail"] == "Non autorizzato"
 
 def test_rettifica_a_zero():
     risposta = client.patch("/catalogo/1/rettifica_quantita", json={"quantita": 0}, headers={"Authorization": "Bearer token_autorizzato"})

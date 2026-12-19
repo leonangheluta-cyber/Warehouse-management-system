@@ -18,19 +18,19 @@ def crea_movimento(id_utente_movimento, id_articolo_movimento, quantita_moviment
 
 
 @router.post("", response_model=ArticoloConMovimento, status_code=status.HTTP_201_CREATED)
-def aggiungi_articolo(id_utente_movimento: AddettoDep, session: SessionDep, articolo: Articolo):
+def aggiungi_articolo(id_utente: AddettoDep, session: SessionDep, articolo: Articolo):
     data_movimento = str(datetime.now().replace(microsecond=0))
     dati_articolo = articolo.model_dump()
     dati_articolo["categoria"] = dati_articolo["categoria"].lower()
     nuovo_articolo = ArticoloORM(**dati_articolo, data_inserimento = data_movimento, data_ultimo_movimento = data_movimento)
-    nuovo_movimento = MovimentoORM(id_utente = id_utente_movimento, articolo = nuovo_articolo, quantita = nuovo_articolo.quantita, tipo = "nuovo articolo", data = data_movimento, giacenza_dopo_movimento = nuovo_articolo.quantita)
+    nuovo_movimento = MovimentoORM(id_utente = id_utente, articolo = nuovo_articolo, quantita = nuovo_articolo.quantita, tipo = "nuovo articolo", data = data_movimento, giacenza_dopo_movimento = nuovo_articolo.quantita)
     session.add_all([nuovo_articolo, nuovo_movimento])
     session.commit()
     return {"articolo": nuovo_articolo, "movimento": nuovo_movimento}
 
 
 @router.get("", response_model=CatalogoOut)
-def trova_prodotti(filtri: Annotated[FiltriCatalogo, Query()], id_utente: AddettoDep, session: SessionDep):
+def trova_prodotti(id_utente: AddettoDep, filtri: Annotated[FiltriCatalogo, Query()], session: SessionDep):
     query_catalogo = select(ArticoloORM).order_by(ArticoloORM.id).offset(filtri.skip).limit(filtri.limit)
     query_totale = select(func.count(ArticoloORM.id))
     if filtri.categoria is not None:
@@ -54,7 +54,7 @@ def trova_prodotti(filtri: Annotated[FiltriCatalogo, Query()], id_utente: Addett
 
 
 @router.get("/{id_prodotto}", response_model=ArticoloOut)
-def cerca_id(prodotto: ArticoloDep, id_utente: AddettoDep):
+def cerca_id(id_utente: AddettoDep, prodotto: ArticoloDep):
     return prodotto
 
 
@@ -94,7 +94,7 @@ def carica_quantita_articolo(id_utente: AddettoDep, articolo: ArticoloDep, sessi
 
 
 @router.post("/{id_prodotto}/prelievo", response_model=ArticoloPrelevatoOut, status_code=status.HTTP_201_CREATED)
-def preleva_merce(id_utente: AddettoDep,session: SessionDep, richiesta: CaricoPrelievo, articolo: ArticoloDep):
+def preleva_merce(id_utente: AddettoDep, session: SessionDep, richiesta: CaricoPrelievo, articolo: ArticoloDep):
     data_movimento = str(datetime.now().replace(microsecond=0))
     if richiesta.quantita >= articolo.quantita:
         rimanenza = richiesta.quantita - articolo.quantita
@@ -112,7 +112,7 @@ def preleva_merce(id_utente: AddettoDep,session: SessionDep, richiesta: CaricoPr
 
 
 @router.get("/{id_prodotto}/movimenti", response_model=list[MovimentoOut])
-def movimenti_articolo(paginazione: Annotated[PaginazioneDataEMovimento, Query()], id_responsabile: ResponsabileDep, articolo: ArticoloDep, session: SessionDep):
+def movimenti_articolo(id_responsabile: ResponsabileDep, paginazione: Annotated[PaginazioneDataEMovimento, Query()], articolo: ArticoloDep, session: SessionDep):
     query_articolo = select(MovimentoORM).where(MovimentoORM.id_articolo == articolo.id).order_by(MovimentoORM.id).offset(paginazione.skip).limit(paginazione.limit)
     if paginazione.data is not None:
         query_articolo = query_articolo.where(MovimentoORM.data.startswith(paginazione.data))
