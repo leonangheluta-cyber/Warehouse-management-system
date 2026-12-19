@@ -3,14 +3,14 @@ from sqlalchemy import select, func
 from app.security import ResponsabileDep
 from app.database import MovimentoORM, SessionDep
 from app.dependencies import  UtenteDep
-from app.schemas import MovimentoOut, TotaleMovimentoCompleto, PaginazioneDataEMovimento, TotaleMovimento
+from app.schemas import TotaleMovimentoCompleto, PaginazioneDataEMovimento, TotaleMovimento
 from typing import Annotated
 
 router = APIRouter(prefix="/movimenti", tags=["MOVIMENTI"])
 
 
 @router.get("", response_model=TotaleMovimentoCompleto)
-def movimenti_completo(paginazione: Annotated[PaginazioneDataEMovimento, Query()], id_responsabile: ResponsabileDep, session: SessionDep):
+def movimenti_completo(id_responsabile: ResponsabileDep, paginazione: Annotated[PaginazioneDataEMovimento, Query()], session: SessionDep):
     query_movimenti = select(MovimentoORM).order_by(MovimentoORM.id).offset(paginazione.skip).limit(paginazione.limit)
     query_totale = select(func.count(MovimentoORM.id))
     if paginazione.data is not None:
@@ -25,7 +25,7 @@ def movimenti_completo(paginazione: Annotated[PaginazioneDataEMovimento, Query()
 
 
 @router.get("/{id_utente}", response_model=TotaleMovimento)
-def movimenti_utente(paginazione: Annotated[PaginazioneDataEMovimento, Query()], id_responsabile: ResponsabileDep, utente: UtenteDep, session: SessionDep):
+def movimenti_utente(id_responsabile: ResponsabileDep, paginazione: Annotated[PaginazioneDataEMovimento, Query()], utente: UtenteDep, session: SessionDep):
     query_movimenti = select(MovimentoORM).where(MovimentoORM.id_utente == utente.id).order_by(MovimentoORM.id).offset(paginazione.skip).limit(paginazione.limit)
     query_totale = select(func.count(MovimentoORM.id)).where(MovimentoORM.id_utente == utente.id)
     if paginazione.tipo_movimento is not None:

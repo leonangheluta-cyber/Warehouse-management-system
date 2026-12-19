@@ -2,7 +2,7 @@ from fastapi import APIRouter, status, Query
 from fastapi.exceptions import HTTPException
 from app.database import UtenteORM, SessionDep
 from app.schemas import Utente, UtenteOut, ModificaUtente, Paginazione, TotaleUtenti
-from app.security import password_hash, ResponsabileDep
+from app.security import password_hash, ResponsabileDep, AddettoDep
 from app.dependencies import UtenteDep
 from sqlalchemy import select, func
 from typing import Annotated
@@ -24,7 +24,7 @@ def nuovo_utente(id_responsabile: ResponsabileDep, session: SessionDep, nuovo: U
 
 
 @router.get("", response_model=TotaleUtenti)
-def mostra_utenti(paginazione: Annotated[Paginazione, Query()], id_responsabile: ResponsabileDep, session: SessionDep):
+def mostra_utenti(id_responsabile: ResponsabileDep, paginazione: Annotated[Paginazione, Query()], session: SessionDep):
     query = select(UtenteORM).order_by(UtenteORM.id).offset(paginazione.skip).limit(paginazione.limit)
     utenti_trovati = session.scalars(query).all()
     query_totale = select(func.count(UtenteORM.id))
@@ -47,7 +47,7 @@ def rimuovi_utente(id_responsabile: ResponsabileDep, utente: UtenteDep, session:
 
 
 @router.patch("/{id_utente}", response_model=UtenteOut)
-def modifica_utente(responsabile: ResponsabileDep, utente: UtenteDep, session: SessionDep, nuovo: ModificaUtente):
+def modifica_utente(id_responsabile: ResponsabileDep, utente: UtenteDep, session: SessionDep, nuovo: ModificaUtente):
     for field, value in nuovo.model_dump(exclude_unset=True).items():
         if not value:
             continue

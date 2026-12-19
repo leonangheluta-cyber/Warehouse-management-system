@@ -39,30 +39,6 @@ def controlla_token(session: SessionDep, credenziali: HTTPAuthorizationCredentia
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token scaduto")
 
 
-def controlla_ruolo_addetto_responsabile(session: SessionDep, id_utente: int = Depends(controlla_token)):
-    query_utente = select(UtenteORM).where(UtenteORM.id == id_utente)
-    utente_trovato = session.scalars(query_utente).one_or_none()
-    if utente_trovato is not None:
-        if utente_trovato.ruolo not in ["addetto", "responsabile"]:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Azione negata")
-        else:
-            return id_utente
-    else:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Utente non trovato")
-
-
-def controlla_ruolo_responsabile(session: SessionDep, id_utente: int = Depends(controlla_token)):
-    query_responsabile = select(UtenteORM).where(UtenteORM.id == id_utente)
-    responsabile_trovato = session.scalars(query_responsabile).one_or_none()
-    if responsabile_trovato is not None:
-        if responsabile_trovato.ruolo != "responsabile":
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Azione negata")
-        else:
-            return id_utente
-    else:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Utente non trovato")
-
-
 def controllo_presenza_password():
     path_env = Path.home()/"Secret"/".env"
     load_dotenv(dotenv_path=path_env)
@@ -72,5 +48,17 @@ def controllo_presenza_password():
     return password
 
 
-ResponsabileDep = Annotated[int, Depends(controlla_ruolo_responsabile)]
-AddettoDep = Annotated[int, Depends(controlla_ruolo_addetto_responsabile)]
+def richiedi_ruolo(*ruoli):
+    def controllo(session: SessionDep, id_utente: int = Depends(controlla_token)):
+        query_utente = select(UtenteORM).where(UtenteORM.id == id_utente)
+        utente_trovato = session.scalars(query_utente).one_or_none()
+        if utente_trovato is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Utente non autenticato")
+        ruolo = utente_trovato.ruolo
+        if ruolo not in ruoli:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Non autorizzato")
+        return id_utente
+    return controllo
+
+ResponsabileDep = Annotated[int, Depends(richiedi_ruolo("responsabile"))]
+AddettoDep = Annotated[int, Depends(richiedi_ruolo("addetto", "responsabile"))]
