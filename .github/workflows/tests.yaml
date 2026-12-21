@@ -16,3 +16,5 @@ jobs:
             - name: Test with pytest
               run: |
                 python -m pytest app/test_gestionale_orm.py
+              env:
+                POSTGRE_GESTIONALE_ADDETTO: ${{ secrets.POSTGRE_GESTIONALE_ADDETTO }}
