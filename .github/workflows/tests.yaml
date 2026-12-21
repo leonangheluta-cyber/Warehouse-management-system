@@ -15,4 +15,4 @@ jobs:
                 pip install -r requirements.txt
             - name: Test with pytest
               run: |
-                pytest app/test_gestionale_orm.py
+                python -m pytest app/test_gestionale_orm.py
