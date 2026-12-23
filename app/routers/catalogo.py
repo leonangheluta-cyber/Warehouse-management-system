@@ -7,14 +7,10 @@ from app.dependencies import ArticoloDep
 from sqlalchemy import select, func
 from datetime import datetime
 from typing import Annotated
+from app.services.catalogo import preleva_quantita, crea_movimento
 
 
 router = APIRouter(prefix="/catalogo", tags=["CATALOGO"])
-
-
-def crea_movimento(id_utente_movimento, id_articolo_movimento, quantita_movimento, tipo_movimento, data_movimento, giacenza_post):
-    nuovo_movimento = MovimentoORM(id_utente = id_utente_movimento, id_articolo = id_articolo_movimento, quantita = quantita_movimento, tipo = tipo_movimento, data = data_movimento, giacenza_dopo_movimento = giacenza_post)
-    return nuovo_movimento
 
 
 @router.post("", response_model=ArticoloConMovimento, status_code=status.HTTP_201_CREATED)
@@ -95,19 +91,7 @@ def carica_quantita_articolo(id_utente: AddettoDep, articolo: ArticoloDep, sessi
 
 @router.post("/{id_prodotto}/prelievo", response_model=ArticoloPrelevatoOut, status_code=status.HTTP_201_CREATED)
 def preleva_merce(id_utente: AddettoDep, session: SessionDep, richiesta: CaricoPrelievo, articolo: ArticoloDep):
-    data_movimento = str(datetime.now().replace(microsecond=0))
-    if richiesta.quantita >= articolo.quantita:
-        rimanenza = richiesta.quantita - articolo.quantita
-        quantita_movimento = articolo.quantita
-        articolo.quantita = 0
-    else:
-        articolo.quantita -= richiesta.quantita
-        quantita_movimento = richiesta.quantita
-        rimanenza = 0
-    articolo.data_ultimo_movimento = data_movimento
-    nuovo_movimento = crea_movimento(id_utente, articolo.id, quantita_movimento, "prelievo", data_movimento, articolo.quantita)
-    session.add(nuovo_movimento)
-    session.commit()
+    rimanenza, nuovo_movimento = preleva_quantita(session, richiesta.quantita, articolo, id_utente)
     return {"articolo": articolo, "movimento": nuovo_movimento, "da_prelevare": rimanenza}
 
 
