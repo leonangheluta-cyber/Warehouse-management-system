@@ -7,7 +7,7 @@ from app.dependencies import ArticoloDep
 from sqlalchemy import select, func
 from datetime import datetime
 from typing import Annotated
-from app.services.catalogo import preleva_quantita, crea_movimento
+from app.services.catalogo import preleva_quantita, crea_movimento, carica_quantita
 
 
 router = APIRouter(prefix="/catalogo", tags=["CATALOGO"])
@@ -80,12 +80,7 @@ def modifica_articolo(id_responsabile: ResponsabileDep, articolo: ArticoloDep, s
 
 @router.post("/{id_prodotto}/carico", response_model=ArticoloConMovimento, status_code=status.HTTP_201_CREATED)
 def carica_quantita_articolo(id_utente: AddettoDep, articolo: ArticoloDep, session: SessionDep, richiesta: CaricoPrelievo):
-    data_movimento = str(datetime.now().replace(microsecond=0))
-    articolo.quantita += richiesta.quantita
-    articolo.data_ultimo_movimento = data_movimento
-    nuovo_movimento = crea_movimento(id_utente, articolo.id, richiesta.quantita, "carico", data_movimento, articolo.quantita)
-    session.add(nuovo_movimento)
-    session.commit()
+    nuovo_movimento = carica_quantita(session, richiesta.quantita, articolo, id_utente)
     return {"articolo": articolo, "movimento" : nuovo_movimento}
 
 
