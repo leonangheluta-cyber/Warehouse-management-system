@@ -5,9 +5,8 @@ from app.database import ArticoloORM, MovimentoORM, SessionDep
 from app.security import ResponsabileDep, AddettoDep
 from app.dependencies import ArticoloDep
 from sqlalchemy import select, func
-from datetime import datetime
 from typing import Annotated
-from app.services.catalogo import preleva_quantita, carica_quantita, rettifica_quantita
+from app.services.catalogo import preleva_quantita, carica_quantita, rettifica_quantita, aggiungi_nuovo_articolo
 
 
 router = APIRouter(prefix="/catalogo", tags=["CATALOGO"])
@@ -15,13 +14,7 @@ router = APIRouter(prefix="/catalogo", tags=["CATALOGO"])
 
 @router.post("", response_model=ArticoloConMovimento, status_code=status.HTTP_201_CREATED)
 def aggiungi_articolo(id_utente: AddettoDep, session: SessionDep, articolo: Articolo):
-    data_movimento = str(datetime.now().replace(microsecond=0))
-    dati_articolo = articolo.model_dump()
-    dati_articolo["categoria"] = dati_articolo["categoria"].lower()
-    nuovo_articolo = ArticoloORM(**dati_articolo, data_inserimento = data_movimento, data_ultimo_movimento = data_movimento)
-    nuovo_movimento = MovimentoORM(id_utente = id_utente, articolo = nuovo_articolo, quantita = nuovo_articolo.quantita, tipo = "nuovo articolo", data = data_movimento, giacenza_dopo_movimento = nuovo_articolo.quantita)
-    session.add_all([nuovo_articolo, nuovo_movimento])
-    session.commit()
+    nuovo_articolo, nuovo_movimento = aggiungi_nuovo_articolo(session, articolo.model_dump(), id_utente)
     return {"articolo": nuovo_articolo, "movimento": nuovo_movimento}
 
 
