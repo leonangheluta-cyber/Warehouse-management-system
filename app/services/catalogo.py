@@ -30,6 +30,19 @@ def carica_quantita(session: Session, quantita_richiesta: int, articolo: Articol
     return nuovo_movimento
 
 
+def rettifica_quantita(session: Session, quantita: int, articolo: ArticoloORM, id_responsabile: int):
+    data_movimento = str(datetime.now().replace(microsecond=0))
+    if quantita == articolo.quantita:
+        return None
+    differenza_quantita = quantita - articolo.quantita
+    articolo.quantita = quantita
+    articolo.data_ultimo_movimento = data_movimento
+    nuovo_movimento = crea_movimento(id_responsabile, articolo.id, differenza_quantita, "rettifica", data_movimento, articolo.quantita)
+    session.add(nuovo_movimento)
+    session.commit()
+    return nuovo_movimento
+
+
 def crea_movimento(id_utente_movimento, id_articolo_movimento, quantita_movimento, tipo_movimento, data_movimento, giacenza_post):
     nuovo_movimento = MovimentoORM(id_utente = id_utente_movimento, id_articolo = id_articolo_movimento, quantita = quantita_movimento, tipo = tipo_movimento, data = data_movimento, giacenza_dopo_movimento = giacenza_post)
     return nuovo_movimento

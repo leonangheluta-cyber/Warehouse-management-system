@@ -7,7 +7,7 @@ from app.dependencies import ArticoloDep
 from sqlalchemy import select, func
 from datetime import datetime
 from typing import Annotated
-from app.services.catalogo import preleva_quantita, crea_movimento, carica_quantita
+from app.services.catalogo import preleva_quantita, carica_quantita, rettifica_quantita
 
 
 router = APIRouter(prefix="/catalogo", tags=["CATALOGO"])
@@ -103,13 +103,5 @@ def movimenti_articolo(id_responsabile: ResponsabileDep, paginazione: Annotated[
 
 @router.patch("/{id_prodotto}/rettifica_quantita", response_model=ArticoloConMovimento)
 def rettifica_articolo_quantita(id_responsabile: ResponsabileDep, articolo: ArticoloDep, session: SessionDep, rettifica: RettificaQuantita):
-    data_movimento = str(datetime.now().replace(microsecond=0))
-    if rettifica.quantita == articolo.quantita:
-        return {"articolo": articolo, "movimento": None}
-    differenza_quantita = rettifica.quantita - articolo.quantita
-    articolo.quantita = rettifica.quantita
-    articolo.data_ultimo_movimento = data_movimento
-    nuovo_movimento = crea_movimento(id_responsabile, articolo.id, differenza_quantita, "rettifica", data_movimento, articolo.quantita)
-    session.add(nuovo_movimento)
-    session.commit()
+    nuovo_movimento = rettifica_quantita(session, rettifica.quantita, articolo, id_responsabile)
     return {"articolo": articolo, "movimento": nuovo_movimento}
