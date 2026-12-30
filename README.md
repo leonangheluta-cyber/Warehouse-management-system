@@ -6,7 +6,8 @@ A small warehouse management backend built with **FastAPI**, **Pydantic**, **SQL
 > **Status: work in progress.** Version 1 (items, loading, picking) and version 2
 > (operators, stock movement history, authentication and roles) are complete.
 > The project started on SQLite and has been moved to PostgreSQL with Alembic migrations,
-> and the API can now run in a Docker container.
+> and the API can now run in a Docker container. The tests run automatically on GitHub Actions
+> at every push and pull request.
 > Next steps are in the [roadmap](#roadmap).
 
 ## What it does
@@ -15,7 +16,8 @@ A small warehouse management backend built with **FastAPI**, **Pydantic**, **SQL
 - **Loading and picking**: add or remove stock from an item
 - **Stock adjustment**: a manager sets the quantity actually counted on the shelf when it doesn't match the system
 - **Users with roles**: *operators* (`addetto`) move the goods, *managers* (`responsabile`) control everything
-- **Login with session tokens**: every request except login must carry a valid token
+- **Login and logout with session tokens**: every request except login must carry a valid token;
+  logout deletes the session, so the token stops working at once
 - **Movement history**: every loading and picking is recorded with *who*, *what*, *how many*, *when*
   and the *stock left after the movement*
 - **Manager view**: a single endpoint that returns the full history with operator and item names
@@ -71,9 +73,14 @@ method alone whether a request can be safely repeated:
 ### Security
 
 - **Passwords are never stored**: only their **Argon2** hash (with a random salt), via `pwdlib`.
-- **Session tokens stored in a table, not JWT.** At login a random token (`secrets`) is saved
-  in the `sessioni` table with an 8-hour expiry (one work shift). A token in a table can be
-  revoked immediately by deleting its row.
+- **Session tokens stored in a table, not JWT.** At login a random token (`secrets`) is created
+  with an 8-hour expiry (one work shift). A token in a table can be revoked immediately by
+  deleting its row (that's what logout does).
+- **Tokens are stored as a hash.** The `sessioni` table keeps only the **SHA-256** hash of each
+  token, never the token itself. At every request the token from the header is hashed again and
+  looked up. If the table leaked, the hashes couldn't be used to log in.
+- **Expired sessions are cleaned up at startup**: the app's `lifespan` deletes every session
+  past its expiry, so the table doesn't keep growing.
 - **Authentication and roles are FastAPI dependencies.** Each protected endpoint declares
   in its signature who can call it, through a chain of dependencies:
   `HTTPBearer` (reads the `Authorization: Bearer` header) → token check (`401`) → role check (`403`).
@@ -108,20 +115,31 @@ app/
 ├── schemas.py             # Pydantic models: what the API accepts (input) and returns (response_model)
 ├── security.py            # password hashing, token check (401) and role checks (403: AddettoDep, ResponsabileDep)
 ├── seed.py                # creates the first manager (called once at startup)
+├── pulizia_sessioni.py    # deletes expired sessions (called once at startup)
 ├── routers/
 │   ├── login.py           # login, returns a session token
+│   ├── logout.py          # logout, deletes the session
 │   ├── catalogo.py        # items, loading, picking, item history
 │   ├── utenti.py          # users
 │   └── movimenti.py       # movement history
+├── services/
+│   └── catalogo.py        # warehouse rules: new item, loading, picking, stock adjustment, movement records
 └── test_gestionale_orm.py # tests
 alembic/
 └── versions/              # database migrations (the first one creates all the tables)
+.github/workflows/
+└── tests.yaml             # runs the tests on GitHub Actions at every push and pull request
 Dockerfile                 # builds the image of the API
 .dockerignore              # what never goes into the image (.venv, .env, .git, databases, caches)
 ```
 
 - **Each group of endpoints is an `APIRouter`** with its own prefix and tag, mounted in
   `gestionale.py` with `include_router`.
+- **Routers handle HTTP, services handle the warehouse rules.** The endpoints that change the stock
+  (new item, loading, picking, adjustment) only deal with the request and the response: dependencies,
+  status codes, `response_model`. The logic (how much can really be picked, the signed difference of an
+  adjustment, the movement to record) lives in `app/services/catalogo.py`. The service functions take a
+  plain SQLAlchemy `Session` instead of FastAPI dependencies, so they can be called and tested without HTTP.
 - **Dependencies between modules go in one direction only**: `database.py` is the lowest layer
   and imports nothing from the project; `security.py`, `seed.py` and the routers import from it.
   This avoids circular imports. Every import uses the `app.` prefix, so each module is loaded once.
@@ -167,6 +185,7 @@ All endpoints except `/login` require the header `Authorization: Bearer <token>`
 | Method | Path | Who | Description |
 |---|---|---|---|
 | `POST` | `/login` | everyone | Returns a session token (`401` on wrong credentials) |
+| `DELETE` | `/logout` | logged-in users | Deletes the current session (`401` if the token is missing, unknown or expired) |
 | `POST` | `/utenti` | manager | Add a user with role `addetto` or `responsabile` (`409` if the username is taken) |
 | `GET` | `/utenti` | manager | List all users |
 | `GET` | `/utenti/{id_utente}` | manager | Read one user |
@@ -309,8 +328,13 @@ string is passed when the container is created. Changing the code or the `Docker
 From the project folder:
 
 ```bash
-pytest
+python -m pytest
 ```
+
+Use `python -m pytest` rather than plain `pytest`: it adds the current folder to `sys.path`,
+so the `app.` imports are found wherever the tests are started from.
+`POSTGRE_GESTIONALE_ADDETTO` must be set (from `~/Secret/.env`), because `app/database.py`
+stops at import if it is missing, even though the tests never connect to PostgreSQL.
 
 The tests run on a separate **SQLite** database file (no PostgreSQL needed to run them): `app.dependency_overrides` replaces the session
 dependency with one connected to a test database, which a pytest fixture drops, recreates
@@ -324,6 +348,10 @@ list filters (each filter test is checked to fail when the filter is removed) an
 adjustment (positive, negative, to zero, unchanged). The "unchanged" test counts the movements
 before and after the request instead of relying on a fixed number, and was checked to fail when
 a movement is recorded anyway.
+
+**Continuous integration**: `.github/workflows/tests.yaml` runs the same tests on GitHub Actions
+(Ubuntu, with the pip cache) at every push and pull request. The environment variables come from
+the repository's **GitHub secrets**, never from files in the repository.
 
 ## Roadmap
 
@@ -351,9 +379,13 @@ a movement is recorded anyway.
 - [x] Movement type filter on the full history
 - [x] HTTP methods by idempotency: loading and picking moved from `PATCH` to `POST`
 - [x] `Dockerfile` for the API
+- [x] Logout and cleanup of expired sessions
+- [x] Session tokens stored as SHA-256 hashes
+- [x] Continuous integration with GitHub Actions
+- [x] Service layer for the stock operations (`app/services/catalogo.py`)
 - [ ] Tests on PostgreSQL too
 - [ ] docker compose (API + PostgreSQL together)
 
 ## Tech stack
 
-Python · FastAPI · Pydantic · SQLAlchemy · PostgreSQL (psycopg) · Alembic · pwdlib (Argon2) · python-dotenv · pytest · SQLite (tests) · Docker
+Python · FastAPI · Pydantic · SQLAlchemy · PostgreSQL (psycopg) · Alembic · pwdlib (Argon2) · python-dotenv · pytest · SQLite (tests) · Docker · GitHub Actions
